@@ -88,6 +88,10 @@ function validarRestricoes(bruto, contexto) {
       regra.somente_disponibilidade = true;
       partes.push('somente na disponibilidade');
     }
+    if (item?.aulas_seguidas === true) {
+      regra.aulas_seguidas = true;
+      partes.push('aulas seguidas, sem janelas');
+    }
     const maximo = Number(item?.max_aulas_dia);
     if (item?.max_aulas_dia != null && Number.isInteger(maximo) && maximo >= 1 && maximo <= 8) {
       regra.max_aulas_dia = maximo;
@@ -99,7 +103,7 @@ function validarRestricoes(bruto, contexto) {
     if (permitidos) regra.dias_permitidos = permitidos;
     if (proibidos) regra.dias_proibidos = proibidos;
 
-    if (regra.depois_de === undefined && regra.antes_de === undefined && !permitidos && !proibidos && !regra.somente_disponibilidade && regra.max_aulas_dia === undefined) {
+    if (regra.depois_de === undefined && regra.antes_de === undefined && !permitidos && !proibidos && !regra.somente_disponibilidade && !regra.aulas_seguidas && regra.max_aulas_dia === undefined) {
       avisos.push('Uma regra sem condição de horário ou dia foi ignorada.');
       continue;
     }

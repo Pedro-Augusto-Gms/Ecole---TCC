@@ -42,7 +42,7 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
   const ajustes = [];
 
   // Regras da gestão que BARRAM esta aula (lista vazia = aula permitida).
-  function regrasQueBarram(disciplinaId, professorId, dia, periodo, extra = 0) {
+  function regrasQueBarram(disciplinaId, professorId, dia, periodo, extra = 0, tambem = []) {
     const horario = intervaloDoPeriodo(periodosPorDia, periodo);
     if (!horario) return [{ descricao: 'horário inexistente' }];
     const barram = [];
@@ -63,14 +63,23 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
         ).length;
         if (jaNoDia + extra >= regra.max_aulas_dia) barra = true;
       }
+      if (regra.aulas_seguidas) {
+        // Sem janelas: a aula precisa encostar em outra aula do professor no mesmo dia (de qualquer turma).
+        const contigua = (conjunto) => conjunto.size === 0 || Math.max(...conjunto) - Math.min(...conjunto) + 1 === conjunto.size;
+        const jaOcupados = new Set();
+        for (let p = 1; p <= 8; p++) if (professorOcupado.has(`${professorId}-${dia}-${p}`)) jaOcupados.add(p);
+        const comAula = new Set([...jaOcupados, ...tambem, periodo]);
+        // Se o dia dele já tinha janelas antes (outras turmas), não dá para consertar aqui: a regra não barra.
+        if (contigua(jaOcupados) && !contigua(comAula)) barra = true;
+      }
       if (barra) barram.push(regra);
     }
     return barram;
   }
 
   // A aula respeita todas as regras da gestão que se aplicam a ela?
-  function permitido(disciplinaId, professorId, dia, periodo, extra = 0) {
-    return regrasQueBarram(disciplinaId, professorId, dia, periodo, extra).length === 0;
+  function permitido(disciplinaId, professorId, dia, periodo, extra = 0, tambem = []) {
+    return regrasQueBarram(disciplinaId, professorId, dia, periodo, extra, tambem).length === 0;
   }
 
   // Disciplinas com mais aulas primeiro (são as mais difíceis de encaixar)
@@ -174,7 +183,11 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
         if (gradeTurma.has(slotA) || gradeTurma.has(slotB)) continue;
         for (const professor of candidatos) {
           if (professorOcupado.has(`${professor.id}-${slotA}`) || professorOcupado.has(`${professor.id}-${slotB}`)) continue;
-          if (!permitido(disciplina.id, professor.id, dia.numero, periodo) || !permitido(disciplina.id, professor.id, dia.numero, periodo + 1, 1)) continue;
+          if (
+            !permitido(disciplina.id, professor.id, dia.numero, periodo, 0, [periodo + 1]) ||
+            !permitido(disciplina.id, professor.id, dia.numero, periodo + 1, 1, [periodo])
+          )
+            continue;
           if (!estrito && soNaDisponibilidade(disciplina.id, professor.id) && !(professor.disponibilidade.has(slotA) && professor.disponibilidade.has(slotB))) continue;
           if (estrito && !(professor.disponibilidade.has(slotA) && professor.disponibilidade.has(slotB))) continue;
           const custo =
