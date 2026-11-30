@@ -74,7 +74,13 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
   }
 
   // Disciplinas com mais aulas primeiro (são as mais difíceis de encaixar)
-  const ordenadas = [...disciplinas].sort((a, b) => b.aulas_semanais - a.aulas_semanais);
+  // Matérias de professores que a gestão proibiu de sair da disponibilidade vêm PRIMEIRO: elas têm menos
+  // opções, então escolhem horário antes; as demais se acomodam em volta (e é nelas que a flexibilidade acontece).
+  const protegida = (disciplina) =>
+    professoresPreparados.some((p) => p.disciplinas.includes(disciplina.id) && soNaDisponibilidade(disciplina.id, p.id));
+  const ordenadas = [...disciplinas].sort(
+    (a, b) => Number(protegida(b)) - Number(protegida(a)) || b.aulas_semanais - a.aulas_semanais
+  );
 
   const NOMES_DIAS = Object.fromEntries(DIAS.map((d) => [d.numero, d.nome.replace('-feira', '')]));
   const estado = new Map(); // disciplina.id -> { aulasPorDia, alocadas }
@@ -256,10 +262,12 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
           if (gradeTurma.has(slot)) continue;
           for (const professor of candidatos) {
             if (professorOcupado.has(`${professor.id}-${slot}`)) continue;
-            const quebradas = regrasQueBarram(disciplina.id, professor.id, dia.numero, periodo);
             const foraDisp = !professor.disponibilidade.has(slot);
-            const quebraSoDisp = soNaDisponibilidade(disciplina.id, professor.id) && foraDisp;
-            const custo = quebradas.length * 100 + (quebraSoDisp ? 100 : 0) + distancia(professor, dia.numero, periodo) + custoDoDia(disciplina, dia.numero) * 0.5;
+            // "Somente na disponibilidade" é inegociável: nunca é quebrada, nem como último recurso.
+            if (foraDisp && soNaDisponibilidade(disciplina.id, professor.id)) continue;
+            const quebradas = regrasQueBarram(disciplina.id, professor.id, dia.numero, periodo);
+            const quebraSoDisp = false;
+            const custo = quebradas.length * 100 + distancia(professor, dia.numero, periodo) + custoDoDia(disciplina, dia.numero) * 0.5;
             if (!melhor || custo < melhor.custo) melhor = { dia: dia.numero, periodo, professor, custo, quebradas, foraDisp, quebraSoDisp };
           }
         }
@@ -285,7 +293,9 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
       pendencias.push({
         disciplina: disciplina.nome,
         aulas_faltando: faltando,
-        motivo: restricoes.length
+        motivo: protegida(disciplina)
+          ? 'A regra "somente na disponibilidade" não permite outros horários, e a disponibilidade do professor não tem horários livres suficientes nesta turma. Aumente a disponibilidade dele ou remova a regra.'
+          : restricoes.length
           ? 'Não há mais horário livre na turma ou os professores já estão ocupados em outras turmas, considerando as regras pedidas (inclusive as que proíbem sair da disponibilidade ou limitam aulas por dia).'
           : 'Não há mais horário livre na turma ou os professores já estão ocupados em outras turmas.',
       });
