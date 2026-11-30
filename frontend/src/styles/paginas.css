@@ -513,6 +513,9 @@
   padding: 28px 24px;
   margin: 0 auto;
 }
+.publico-conteudo-largo {
+  max-width: 1480px;
+}
 .publico-conteudo h1 {
   font-size: 1.65rem;
 }
@@ -521,6 +524,97 @@
 }
 .publico-seletor {
   max-width: 360px;
+}
+
+/* Quadro geral (todas as turmas no estilo mural escolar) */
+.quadro-geral-rolagem {
+  max-height: 75vh;
+  overflow: auto;
+}
+.quadro-geral {
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
+}
+.quadro-geral thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.quadro-geral-dia-topo,
+.quadro-geral-dia {
+  position: sticky;
+  left: 0;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  box-shadow: -6px 0 0 var(--branco);
+}
+.quadro-geral-dia-topo {
+  z-index: 4 !important;
+  color: var(--azul-escuro) !important;
+  background: var(--azul-claro) !important;
+}
+.quadro-geral-dia {
+  z-index: 2;
+  padding: 10px 4px !important;
+  background: var(--azul-escuro) !important;
+  color: var(--branco) !important;
+  vertical-align: middle;
+  text-align: center;
+}
+.quadro-geral-dia span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+}
+.quadro-geral-hora-topo,
+.quadro-geral-hora {
+  position: sticky;
+  left: 50px;
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+  box-shadow: -6px 0 0 var(--branco), 6px 0 8px -6px rgba(20, 35, 59, 0.16);
+}
+.quadro-geral-hora-topo {
+  z-index: 4 !important;
+}
+.quadro-geral-hora {
+  z-index: 2;
+}
+.quadro-geral-intervalo-hora {
+  background: var(--aviso-claro) !important;
+  color: var(--aviso) !important;
+}
+.quadro-geral-intervalo-celula {
+  text-align: left !important;
+  padding-left: 14px !important;
+}
+.quadro-geral-turma-topo {
+  min-width: 168px;
+}
+.quadro-geral-turma-topo small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.quadro-geral tbody tr:not(.linha-intervalo):not(.quadro-geral-separador) td {
+  min-width: 168px;
+}
+.quadro-geral-separador td {
+  height: 12px !important;
+  padding: 0;
+  border-top: 2px solid var(--borda);
+}
+.aula-fora {
+  height: 100%;
+  border-radius: 8px;
+  background: rgba(244, 248, 254, 0.55);
 }
 @media (max-width: 700px) {
   .chat-form {

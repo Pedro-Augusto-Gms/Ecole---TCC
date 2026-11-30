@@ -24,6 +24,27 @@ exports.grade = async (req, res) => {
   });
 };
 
+exports.gradeGeral = async (req, res) => {
+  const turmasComHorarios = await buscarTurmasParaExportacao({ visao: 'publicado' });
+  const maxAulas =
+    turmasComHorarios.length > 0
+      ? Math.max(...turmasComHorarios.map((t) => Number(t.turma.aulas_por_dia) || 8))
+      : 0;
+
+  res.json({
+    estrutura: maxAulas > 0 ? estruturaDoDia(maxAulas) : [],
+    turmas: turmasComHorarios.map(({ turma, horarios }) => ({
+      turma: {
+        id: turma.id,
+        nome: turma.nome,
+        turno: turma.turno,
+        aulas_por_dia: turma.aulas_por_dia,
+      },
+      horarios,
+    })),
+  });
+};
+
 exports.exportarExcelTurma = async (req, res) => {
   const turmaId = Number(req.params.turmaId);
   if (!Number.isInteger(turmaId)) return res.status(400).json({ mensagem: 'Turma inválida.' });

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { FiCalendar, FiLogIn, FiDownload } from 'react-icons/fi';
 import Logo from '../components/Logo.jsx';
 import QuadroHorario from '../components/QuadroHorario.jsx';
+import QuadroGeral from '../components/QuadroGeral.jsx';
 import EstadoVazio from '../components/EstadoVazio.jsx';
 import api, { mensagemErro } from '../services/api.js';
 import { baixarArquivo } from '../utils/arquivos.js';
@@ -11,8 +12,10 @@ import { baixarArquivo } from '../utils/arquivos.js';
 export default function Grade() {
   const [parametros, setParametros] = useSearchParams();
   const turmaId = parametros.get('turma') || '';
+  const ehTodas = turmaId === 'todas';
   const [turmas, setTurmas] = useState(null);
   const [grade, setGrade] = useState(null);
+  const [gradeGeral, setGradeGeral] = useState(null);
   const [baixando, setBaixando] = useState('');
   const [erro, setErro] = useState('');
 
@@ -29,12 +32,26 @@ export default function Grade() {
 
   useEffect(() => {
     setGrade(null);
+    setGradeGeral(null);
     if (!turmaId) return;
+
+    let cancelado = false;
+    const rota = ehTodas ? '/publico/grade' : `/publico/grade/${turmaId}`;
     api
-      .get(`/publico/grade/${turmaId}`)
-      .then(({ data }) => setGrade(data))
-      .catch((e) => setErro(mensagemErro(e)));
-  }, [turmaId]);
+      .get(rota)
+      .then(({ data }) => {
+        if (cancelado) return;
+        if (ehTodas) setGradeGeral(data);
+        else setGrade(data);
+      })
+      .catch((e) => {
+        if (!cancelado) setErro(mensagemErro(e));
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [turmaId, ehTodas]);
 
   const baixarExcel = async (tipo) => {
     setErro('');
@@ -61,9 +78,9 @@ export default function Grade() {
         </Link>
       </header>
 
-      <main className="publico-conteudo">
+      <main className={`publico-conteudo${ehTodas ? ' publico-conteudo-largo' : ''}`}>
         <h1>Grade de horários</h1>
-        <p className="texto-suave">Escolha a sua turma para ver as aulas da semana.</p>
+        <p className="texto-suave">Escolha a sua turma ou visualize todas as turmas no quadro geral.</p>
 
         {erro && <div className="alerta alerta-erro">{erro}</div>}
 
@@ -79,6 +96,7 @@ export default function Grade() {
               <label className="campo publico-seletor">
                 <span>Turma</span>
                 <select value={turmaId} onChange={(e) => setParametros({ turma: e.target.value })}>
+                  <option value="todas">Todas as turmas (quadro geral)</option>
                   {turmas.map((turma) => (
                     <option key={turma.id} value={turma.id}>
                       {turma.nome} — {turma.turno}
@@ -88,7 +106,7 @@ export default function Grade() {
               </label>
 
               <div className="quadro-rodape-grupo">
-                {grade?.horarios?.length > 0 && (
+                {!ehTodas && grade?.horarios?.length > 0 && (
                   <button
                     type="button"
                     className="botao botao-secundario"
@@ -109,7 +127,17 @@ export default function Grade() {
               </div>
             </div>
 
-            {grade ? (
+            {ehTodas ? (
+              gradeGeral ? (
+                gradeGeral.turmas.length > 0 ? (
+                  <QuadroGeral turmas={gradeGeral.turmas} estrutura={gradeGeral.estrutura} />
+                ) : (
+                  <p className="texto-suave">Nenhuma grade publicada ainda.</p>
+                )
+              ) : (
+                <p className="texto-suave">Carregando...</p>
+              )
+            ) : grade ? (
               grade.horarios.length > 0 ? (
                 <QuadroHorario horarios={grade.horarios} estrutura={grade.estrutura} />
               ) : (

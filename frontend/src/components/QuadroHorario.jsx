@@ -1,5 +1,16 @@
 import { DIAS } from '../utils/constantes.js';
 
+/** Célula padrão de aula usada tanto no quadro individual quanto no mural geral. */
+export function CelulaAula({ aula }) {
+  if (!aula) return <div className="aula-vazia">—</div>;
+  return (
+    <div className={`aula aula-cor-${aula.disciplina_id % 6}`} title={aula.disciplina_completa || undefined}>
+      <strong>{aula.disciplina}</strong>
+      <span>{aula.professor}</span>
+    </div>
+  );
+}
+
 // Tabela semanal com os horários reais de cada aula e as linhas de intervalo/almoço.
 // `estrutura` vem da API: [{ tipo: 'aula', periodo, inicio, fim } | { tipo: 'intervalo', nome, inicio, fim }]
 export default function QuadroHorario({ horarios, estrutura }) {
@@ -32,21 +43,11 @@ export default function QuadroHorario({ horarios, estrutura }) {
                     {item.inicio} – {item.fim}
                   </small>
                 </th>
-                {DIAS.map((dia) => {
-                  const aula = mapa.get(`${dia.numero}-${item.periodo}`);
-                  return (
-                    <td key={dia.numero}>
-                      {aula ? (
-                        <div className={`aula aula-cor-${aula.disciplina_id % 6}`} title={aula.disciplina_completa || undefined}>
-                          <strong>{aula.disciplina}</strong>
-                          <span>{aula.professor}</span>
-                        </div>
-                      ) : (
-                        <div className="aula-vazia">—</div>
-                      )}
-                    </td>
-                  );
-                })}
+                {DIAS.map((dia) => (
+                  <td key={dia.numero}>
+                    <CelulaAula aula={mapa.get(`${dia.numero}-${item.periodo}`)} />
+                  </td>
+                ))}
               </tr>
             )
           )}
