@@ -1,12 +1,12 @@
 const db = require('../config/db');
 const { estruturaDoDia } = require('../config/horarios');
 const { gerarHorario } = require('../services/geradorHorarios');
-const { buscarHorarios, buscarTurmasParaExportacao } = require('../services/consultasHorarios');
-const { enviarExcelHorarios, slugArquivo } = require('../services/excelHorarios');
-const { validarRestricoes } = require('../services/restricoesService');
+const { buscarHorarios } = require('../services/consultasHorarios');
+const { validarRestricoes, validarRemocoes } = require('../services/restricoesService');
 const { consultarIA } = require('../services/ia');
 const { montarPromptAjuste } = require('../services/ia/promptAjuste');
 const { registrarAtividade } = require('../utils/atividades');
+const { gerarXlsx } = require('../services/exportarExcel');
 
 // Tudo que a tela precisa saber sobre uma turma: rascunho, grade oficial, horários do dia e regras ativas.
 async function dadosDaTurma(turmaId) {
@@ -59,14 +59,14 @@ async function gerarRascunho(turmaId) {
     [turmaId]
   );
 
-  const regras = await db.query('SELECT regra FROM restricoes WHERE turma_id IS NULL OR turma_id = $1', [turmaId]);
+  const regras = await db.query('SELECT regra, descricao FROM restricoes WHERE turma_id IS NULL OR turma_id = $1', [turmaId]);
 
   const { alocacoes, pendencias, ajustes } = gerarHorario({
     disciplinas: disciplinas.rows,
     professores: professores.rows,
     ocupacaoExterna: ocupacao.rows,
     periodosPorDia: turma.rows[0].aulas_por_dia,
-    restricoes: regras.rows.map((r) => r.regra),
+    restricoes: regras.rows.map((r) => ({ ...r.regra, descricao: r.descricao })),
   });
 
   await db.transacao(async (cliente) => {
@@ -173,6 +173,26 @@ exports.ajustar = async (req, res) => {
   const turma = await db.query('SELECT id, nome FROM turmas WHERE id = $1', [turmaId]);
   if (!turma.rows[0]) return res.status(404).json({ mensagem: 'Turma não encontrada.' });
 
+  // Últimas mensagens da conversa (o navegador manda), para a IA entender "e para ele também".
+  const historico = (Array.isArray(req.body.historico) ? req.body.historico : [])
+    .slice(-8)
+    .map((m) => ({ papel: m?.papel === 'ia' ? 'ia' : 'gestor', texto: String(m?.texto || '').slice(0, 500) }))
+    .filter((m) => m.texto);
+
+  const regrasAtuais = (
+    await db.query('SELECT id, turma_id, descricao FROM restricoes WHERE turma_id IS NULL OR turma_id = $1 ORDER BY id', [turmaId])
+  ).rows;
+
+  const rascunhoAtual = await buscarHorarios('rascunho', turmaId);
+  const nomesDias = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex'];
+  const resumoRascunho = [1, 2, 3, 4, 5]
+    .map((dia) => {
+      const aulas = rascunhoAtual.filter((a) => a.dia_semana === dia);
+      return aulas.length ? `${nomesDias[dia]}: ${aulas.map((a) => `${a.periodo}ª ${a.disciplina} (${a.professor})`).join(', ')}` : '';
+    })
+    .filter(Boolean)
+    .join('\n');
+
   const [disciplinas, professores, turmas] = await Promise.all([
     db.query('SELECT id, nome FROM disciplinas ORDER BY nome'),
     db.query('SELECT id, nome FROM professores ORDER BY nome'),
@@ -182,13 +202,18 @@ exports.ajustar = async (req, res) => {
 
   let bruto;
   try {
-    bruto = await consultarIA(montarPromptAjuste({ mensagem, turmaAtual: turma.rows[0].nome, ...contexto }));
+    bruto = await consultarIA(montarPromptAjuste({ mensagem, historico, turmaAtual: turma.rows[0].nome, regrasAtuais, resumoRascunho, ...contexto }));
   } catch (erro) {
     return responderErro(res, erro);
   }
 
   const { restricoes, avisos } = validarRestricoes(bruto, contexto);
-  const resposta = String(bruto?.resposta || '').trim().slice(0, 600);
+  const pergunta = String(bruto?.pergunta || '').trim().slice(0, 400);
+  const resposta = [String(bruto?.resposta || '').trim().slice(0, 600), pergunta].filter(Boolean).join(' ');
+
+  const idsRemover = validarRemocoes(bruto, regrasAtuais);
+  const removidas = regrasAtuais.filter((r) => idsRemover.includes(r.id)).map((r) => r.descricao);
+  if (idsRemover.length > 0) await db.query('DELETE FROM restricoes WHERE id = ANY($1::int[])', [idsRemover]);
 
   for (const restricao of restricoes) {
     await db.query('INSERT INTO restricoes (turma_id, descricao, regra) VALUES ($1, $2, $3)', [
@@ -200,7 +225,7 @@ exports.ajustar = async (req, res) => {
 
   let pendencias = [];
   let ajustes = [];
-  if (restricoes.length > 0) {
+  if (restricoes.length > 0 || idsRemover.length > 0) {
     try {
       const refeito = (await gerarRascunho(turmaId)) || { pendencias: [], ajustes: [] };
       pendencias = refeito.pendencias;
@@ -209,7 +234,9 @@ exports.ajustar = async (req, res) => {
       if (erro.status) avisos.push(erro.message);
       else throw erro;
     }
-    await registrarAtividade(`Ajuste por IA na turma "${turma.rows[0].nome}": ${restricoes.map((r) => r.descricao).join('; ')}`);
+    await registrarAtividade(
+      `Ajuste por IA na turma "${turma.rows[0].nome}": ${[...restricoes.map((r) => r.descricao), ...removidas.map((d) => `removida: ${d}`)].join('; ')}`
+    );
   }
 
   res.json({
@@ -217,6 +244,7 @@ exports.ajustar = async (req, res) => {
     resposta,
     avisos,
     aplicadas: restricoes.map((r) => r.descricao),
+    removidas,
     pendencias,
     ajustes,
   });
@@ -229,34 +257,27 @@ exports.removerRestricao = async (req, res) => {
   res.json(dados || { removida: true });
 };
 
-exports.exportarExcelTurma = async (req, res) => {
-  const turmaId = Number(req.params.turmaId);
-  if (!Number.isInteger(turmaId)) return res.status(400).json({ mensagem: 'Turma inválida.' });
+// Baixa os horários de todas as turmas em Excel. fonte = "publicado" (grade oficial) ou "rascunho".
+exports.exportar = async (req, res) => {
+  const fonte = req.query.fonte === 'rascunho' ? 'rascunho' : 'publicado';
+  const tabela = fonte === 'rascunho' ? 'horarios_rascunho' : 'horarios';
 
-  const visao = req.query.visao === 'publicado' ? 'publicado' : 'rascunho';
-  const turmasComHorarios = await buscarTurmasParaExportacao({ turmaId, visao });
-  if (turmasComHorarios.length === 0) {
-    return res.status(400).json({ mensagem: 'Não há aulas nesta visão para exportar.' });
+  const aulas = await db.query(
+    `SELECT h.turma_id, h.dia_semana, h.periodo, d.nome AS disciplina, p.nome AS professor
+       FROM ${tabela} h
+       JOIN disciplinas d ON d.id = h.disciplina_id
+       JOIN professores p ON p.id = h.professor_id`
+  );
+  if (aulas.rowCount === 0) {
+    return res.status(400).json({ mensagem: fonte === 'rascunho' ? 'Não há rascunhos para exportar.' : 'Nenhuma grade oficial publicada para exportar.' });
   }
 
-  const nomeTurma = turmasComHorarios[0].turma.nome;
-  await enviarExcelHorarios(res, {
-    titulo: `HORÁRIO · ${nomeTurma}`,
-    nomeArquivo: `horario-${slugArquivo(nomeTurma)}.xlsx`,
-    turmasComHorarios,
-  });
-};
+  const ids = [...new Set(aulas.rows.map((a) => a.turma_id))];
+  const turmas = await db.query('SELECT id, nome, aulas_por_dia FROM turmas WHERE id = ANY($1::int[]) ORDER BY nome', [ids]);
 
-exports.exportarExcelGeral = async (req, res) => {
-  const visao = req.query.visao === 'publicado' ? 'publicado' : 'rascunho';
-  const turmasComHorarios = await buscarTurmasParaExportacao({ visao });
-  if (turmasComHorarios.length === 0) {
-    return res.status(400).json({ mensagem: 'Nenhuma turma possui horários para exportar.' });
-  }
-
-  await enviarExcelHorarios(res, {
-    titulo: 'HORÁRIO ESCOLAR',
-    nomeArquivo: 'horarios-escola.xlsx',
-    turmasComHorarios,
-  });
+  const arquivo = gerarXlsx(turmas.rows, aulas.rows);
+  const nome = fonte === 'rascunho' ? 'horarios-rascunho.xlsx' : 'horarios-ecole.xlsx';
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${nome}"`);
+  res.send(arquivo);
 };

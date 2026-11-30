@@ -37,36 +37,40 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
 
   const professorOcupado = new Set(ocupacaoExterna.map((o) => `${o.professor_id}-${chave(o.dia_semana, o.periodo)}`));
   const gradeTurma = new Set();
-  const totalAulasDia = {};
   const alocacoes = [];
   const pendencias = [];
   const ajustes = [];
 
-  function temEvitarDiasSeguidos(disciplinaId, professorId) {
-    return restricoes.some((regra) => {
-      if (regra.disciplina_id && regra.disciplina_id !== disciplinaId) return false;
-      if (regra.professor_id && regra.professor_id !== professorId) return false;
-      return Boolean(regra.evitar_dias_seguidos);
-    });
-  }
-
-  function contarDiasAdjacentes(aulasPorDia, dia) {
-    return (aulasPorDia[dia - 1] ? 1 : 0) + (aulasPorDia[dia + 1] ? 1 : 0);
-  }
-
-  // A aula respeita todas as regras da gestão que se aplicam a ela?
-  function permitido(disciplinaId, professorId, dia, periodo) {
+  // Regras da gestão que BARRAM esta aula (lista vazia = aula permitida).
+  function regrasQueBarram(disciplinaId, professorId, dia, periodo, extra = 0) {
     const horario = intervaloDoPeriodo(periodosPorDia, periodo);
-    if (!horario) return false;
+    if (!horario) return [{ descricao: 'horário inexistente' }];
+    const barram = [];
     for (const regra of restricoes) {
       if (regra.disciplina_id && regra.disciplina_id !== disciplinaId) continue;
       if (regra.professor_id && regra.professor_id !== professorId) continue;
-      if (regra.depois_de != null && horario.inicio < regra.depois_de) return false;
-      if (regra.antes_de != null && horario.fim > regra.antes_de) return false;
-      if (regra.dias_permitidos && regra.dias_permitidos.length && !regra.dias_permitidos.includes(dia)) return false;
-      if (regra.dias_proibidos && regra.dias_proibidos.includes(dia)) return false;
+      let barra = false;
+      if (regra.depois_de != null && horario.inicio < regra.depois_de) barra = true;
+      if (regra.antes_de != null && horario.fim > regra.antes_de) barra = true;
+      if (regra.dias_permitidos && regra.dias_permitidos.length && !regra.dias_permitidos.includes(dia)) barra = true;
+      if (regra.dias_proibidos && regra.dias_proibidos.includes(dia)) barra = true;
+      if (regra.max_aulas_dia != null) {
+        const jaNoDia = alocacoes.filter(
+          (a) =>
+            a.dia_semana === dia &&
+            (!regra.disciplina_id || a.disciplina_id === regra.disciplina_id) &&
+            (!regra.professor_id || a.professor_id === regra.professor_id)
+        ).length;
+        if (jaNoDia + extra >= regra.max_aulas_dia) barra = true;
+      }
+      if (barra) barram.push(regra);
     }
-    return true;
+    return barram;
+  }
+
+  // A aula respeita todas as regras da gestão que se aplicam a ela?
+  function permitido(disciplinaId, professorId, dia, periodo, extra = 0) {
+    return regrasQueBarram(disciplinaId, professorId, dia, periodo, extra).length === 0;
   }
 
   // Disciplinas com mais aulas primeiro (são as mais difíceis de encaixar)
@@ -74,6 +78,19 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
 
   const NOMES_DIAS = Object.fromEntries(DIAS.map((d) => [d.numero, d.nome.replace('-feira', '')]));
   const estado = new Map(); // disciplina.id -> { aulasPorDia, alocadas }
+  const totalPorDia = {}; // aulas já colocadas em cada dia da turma (para equilibrar a semana)
+  const posicao = new Map(ordenadas.map((d, i) => [d.id, i]));
+
+  // Custo de usar um dia para esta matéria: quanto menor, melhor. Evita repetir a matéria no mesmo dia
+  // e em dias vizinhos (nada de Português na segunda e na terça), equilibra os dias da turma e
+  // faz cada matéria começar num dia diferente, para a semana ficar misturada.
+  function custoDoDia(disciplina, dia) {
+    const { aulasPorDia } = estado.get(disciplina.id);
+    const mesmoDia = aulasPorDia[dia] || 0;
+    const vizinhos = (aulasPorDia[dia - 1] || 0) + (aulasPorDia[dia + 1] || 0);
+    const rodizio = (((dia - 1 - (posicao.get(disciplina.id) || 0)) % 5) + 5) % 5;
+    return mesmoDia * 100 + vizinhos * 10 + (totalPorDia[dia] || 0) + rodizio * 0.3;
+  }
 
   function alocar(disciplina, professor, dia, periodo, foraDaDisponibilidade) {
     const slot = chave(dia, periodo);
@@ -81,7 +98,7 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
     gradeTurma.add(slot);
     professorOcupado.add(`${professor.id}-${slot}`);
     situacao.aulasPorDia[dia] = (situacao.aulasPorDia[dia] || 0) + 1;
-    totalAulasDia[dia] = (totalAulasDia[dia] || 0) + 1;
+    totalPorDia[dia] = (totalPorDia[dia] || 0) + 1;
     situacao.alocadas++;
     alocacoes.push({ dia_semana: dia, periodo, disciplina_id: disciplina.id, professor_id: professor.id });
     if (foraDaDisponibilidade) {
@@ -93,6 +110,16 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
         mensagem: `${disciplina.nome}: aula na ${NOMES_DIAS[dia]}, ${periodo}ª aula, FORA da disponibilidade de ${professor.nome} (foi o horário livre mais próximo do que foi marcado).`,
       });
     }
+  }
+
+  // A gestão proibiu aulas fora da disponibilidade para este professor/disciplina?
+  function soNaDisponibilidade(disciplinaId, professorId) {
+    return restricoes.some(
+      (r) =>
+        r.somente_disponibilidade &&
+        (!r.disciplina_id || r.disciplina_id === disciplinaId) &&
+        (!r.professor_id || r.professor_id === professorId)
+    );
   }
 
   // Duas aulas são "seguidas" se a segunda começa quando a primeira termina (sem intervalo ou almoço no meio).
@@ -109,25 +136,19 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
     return blocos;
   }
 
-  // Uma aula avulsa dentro da disponibilidade, evitando repetir dia ou colocar em dias seguidos e equilibrando os dias.
+  // Uma aula avulsa dentro da disponibilidade, preferindo um dia em que a matéria ainda não tenha aula.
   function tentarAvulsa(disciplina, candidatos) {
-    const { aulasPorDia } = estado.get(disciplina.id);
     let melhor = null;
     for (const dia of DIAS) {
       for (let periodo = 1; periodo <= periodosPorDia; periodo++) {
         const slot = chave(dia.numero, periodo);
         if (gradeTurma.has(slot)) continue;
-        const idxProfessor = candidatos.findIndex(
+        const professor = candidatos.find(
           (c) => c.disponibilidade.has(slot) && !professorOcupado.has(`${c.id}-${slot}`) && permitido(disciplina.id, c.id, dia.numero, periodo)
         );
-        if (idxProfessor === -1) continue;
-        const professor = candidatos[idxProfessor];
-        const aulasNoDia = aulasPorDia[dia.numero] || 0;
-        const adjacentes = contarDiasAdjacentes(aulasPorDia, dia.numero);
-        const cargaDia = totalAulasDia[dia.numero] || 0;
-        const pesoAdjacente = temEvitarDiasSeguidos(disciplina.id, professor.id) ? 500 : 50;
-        const custo = aulasNoDia * 1000 + adjacentes * pesoAdjacente + cargaDia * 2 + periodo * 0.05 + idxProfessor * 0.001;
-        if (!melhor || custo < melhor.custo) melhor = { dia: dia.numero, periodo, professor, custo };
+        if (!professor) continue;
+        const carga = custoDoDia(disciplina, dia.numero) + periodo * 0.01;
+        if (!melhor || carga < melhor.carga) melhor = { dia: dia.numero, periodo, professor, carga };
       }
     }
     if (!melhor) return false;
@@ -145,24 +166,15 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
         const slotA = chave(dia.numero, periodo);
         const slotB = chave(dia.numero, periodo + 1);
         if (gradeTurma.has(slotA) || gradeTurma.has(slotB)) continue;
-        for (let idxProfessor = 0; idxProfessor < candidatos.length; idxProfessor++) {
-          const professor = candidatos[idxProfessor];
+        for (const professor of candidatos) {
           if (professorOcupado.has(`${professor.id}-${slotA}`) || professorOcupado.has(`${professor.id}-${slotB}`)) continue;
-          if (!permitido(disciplina.id, professor.id, dia.numero, periodo) || !permitido(disciplina.id, professor.id, dia.numero, periodo + 1)) continue;
+          if (!permitido(disciplina.id, professor.id, dia.numero, periodo) || !permitido(disciplina.id, professor.id, dia.numero, periodo + 1, 1)) continue;
+          if (!estrito && soNaDisponibilidade(disciplina.id, professor.id) && !(professor.disponibilidade.has(slotA) && professor.disponibilidade.has(slotB))) continue;
           if (estrito && !(professor.disponibilidade.has(slotA) && professor.disponibilidade.has(slotB))) continue;
-          const aulasNoDia = estadoDisciplina.aulasPorDia[dia.numero] || 0;
-          const adjacentes = contarDiasAdjacentes(estadoDisciplina.aulasPorDia, dia.numero);
-          const cargaDia = totalAulasDia[dia.numero] || 0;
-          const evitarSeguidos = temEvitarDiasSeguidos(disciplina.id, professor.id);
-          const custo = estrito
-            ? aulasNoDia * 1000 + adjacentes * (evitarSeguidos ? 500 : 50) + cargaDia * 2 + periodo * 0.05 + idxProfessor * 0.001
-            : aulasNoDia * 100 +
-              adjacentes * (evitarSeguidos ? 30 : 4) +
-              cargaDia * 0.5 +
-              distancia(professor, dia.numero, periodo) +
-              distancia(professor, dia.numero, periodo + 1) +
-              periodo * 0.01 +
-              idxProfessor * 0.001;
+          const custo =
+            custoDoDia(disciplina, dia.numero) +
+            (estrito ? 0 : distancia(professor, dia.numero, periodo) + distancia(professor, dia.numero, periodo + 1)) +
+            periodo * 0.01;
           if (!melhor || custo < melhor.custo) melhor = { dia: dia.numero, periodo, professor, custo };
         }
       }
@@ -212,7 +224,7 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
     }
 
     while (estado.get(disciplina.id).alocadas < disciplina.aulas_semanais) {
-      const { aulasPorDia, alocadas, temDupla } = estado.get(disciplina.id);
+      const { alocadas, temDupla } = estado.get(disciplina.id);
       if (!temDupla && disciplina.aulas_semanais - alocadas >= 2 && tentarDupla(disciplina, candidatos, false)) continue;
       let melhor = null;
 
@@ -220,21 +232,11 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
         for (let periodo = 1; periodo <= periodosPorDia; periodo++) {
           const slot = chave(dia.numero, periodo);
           if (gradeTurma.has(slot)) continue;
-          for (let idxProfessor = 0; idxProfessor < candidatos.length; idxProfessor++) {
-            const professor = candidatos[idxProfessor];
+          for (const professor of candidatos) {
             if (professorOcupado.has(`${professor.id}-${slot}`)) continue;
             if (!permitido(disciplina.id, professor.id, dia.numero, periodo)) continue;
-            const aulasNoDia = aulasPorDia[dia.numero] || 0;
-            const adjacentes = contarDiasAdjacentes(aulasPorDia, dia.numero);
-            const cargaDia = totalAulasDia[dia.numero] || 0;
-            const pesoAdjacente = temEvitarDiasSeguidos(disciplina.id, professor.id) ? 30 : 4;
-            const custo =
-              distancia(professor, dia.numero, periodo) +
-              aulasNoDia * 100 +
-              adjacentes * pesoAdjacente +
-              cargaDia * 0.5 +
-              periodo * 0.01 +
-              idxProfessor * 0.001;
+            if (soNaDisponibilidade(disciplina.id, professor.id) && !professor.disponibilidade.has(slot)) continue;
+            const custo = distancia(professor, dia.numero, periodo) + custoDoDia(disciplina, dia.numero) * 0.5;
             if (!melhor || custo < melhor.custo) melhor = { dia: dia.numero, periodo, professor, custo };
           }
         }
@@ -244,13 +246,47 @@ function gerarHorario({ disciplinas, professores, ocupacaoExterna, periodosPorDi
       alocar(disciplina, melhor.professor, melhor.dia, melhor.periodo, !melhor.professor.disponibilidade.has(chave(melhor.dia, melhor.periodo)));
     }
 
+    // Fase 3 (último recurso): a matéria nunca fica sem aula por causa de uma regra. Se só sobrou horário que
+    // quebra alguma regra da gestão, usa o que menos incomoda e avisa qual regra foi quebrada.
+    while (estado.get(disciplina.id).alocadas < disciplina.aulas_semanais) {
+      let melhor = null;
+      for (const dia of DIAS) {
+        for (let periodo = 1; periodo <= periodosPorDia; periodo++) {
+          const slot = chave(dia.numero, periodo);
+          if (gradeTurma.has(slot)) continue;
+          for (const professor of candidatos) {
+            if (professorOcupado.has(`${professor.id}-${slot}`)) continue;
+            const quebradas = regrasQueBarram(disciplina.id, professor.id, dia.numero, periodo);
+            const foraDisp = !professor.disponibilidade.has(slot);
+            const quebraSoDisp = soNaDisponibilidade(disciplina.id, professor.id) && foraDisp;
+            const custo = quebradas.length * 100 + (quebraSoDisp ? 100 : 0) + distancia(professor, dia.numero, periodo) + custoDoDia(disciplina, dia.numero) * 0.5;
+            if (!melhor || custo < melhor.custo) melhor = { dia: dia.numero, periodo, professor, custo, quebradas, foraDisp, quebraSoDisp };
+          }
+        }
+      }
+      if (!melhor) break;
+      alocar(disciplina, melhor.professor, melhor.dia, melhor.periodo, false);
+      const motivos = melhor.quebradas.map((r) => `"${r.descricao || 'regra da gestão'}"`);
+      if (melhor.quebraSoDisp) motivos.push('"somente na disponibilidade"');
+      ajustes.push({
+        disciplina: disciplina.nome,
+        professor: melhor.professor.nome,
+        dia_semana: melhor.dia,
+        periodo: melhor.periodo,
+        regra_quebrada: true,
+        mensagem: `${disciplina.nome}: aula na ${NOMES_DIAS[melhor.dia]}, ${melhor.periodo}ª aula, com ${melhor.professor.nome}${
+          motivos.length ? `, QUEBROU a regra ${motivos.join(' e ')}` : ''
+        }${melhor.foraDisp ? ' (fora da disponibilidade)' : ''}. Não havia outro horário livre e, sem isso, a matéria ficaria sem essa aula.`,
+      });
+    }
+
     const faltando = disciplina.aulas_semanais - estado.get(disciplina.id).alocadas;
     if (faltando > 0) {
       pendencias.push({
         disciplina: disciplina.nome,
         aulas_faltando: faltando,
         motivo: restricoes.length
-          ? 'Não há mais horário livre na turma ou os professores já estão ocupados em outras turmas, considerando as restrições pedidas.'
+          ? 'Não há mais horário livre na turma ou os professores já estão ocupados em outras turmas, considerando as regras pedidas (inclusive as que proíbem sair da disponibilidade ou limitam aulas por dia).'
           : 'Não há mais horário livre na turma ou os professores já estão ocupados em outras turmas.',
       });
     }

@@ -4,7 +4,6 @@ import PageHeader from '../components/PageHeader.jsx';
 import QuadroHorario from '../components/QuadroHorario.jsx';
 import EstadoVazio from '../components/EstadoVazio.jsx';
 import api, { mensagemErro } from '../services/api.js';
-import { baixarArquivo } from '../utils/arquivos.js';
 
 export default function Horarios() {
   const [turmas, setTurmas] = useState([]);
@@ -65,6 +64,27 @@ export default function Horarios() {
       setVisao('rascunho');
     });
 
+  async function baixarExcel() {
+    setErro('');
+    try {
+      const resposta = await api.get('/horarios/exportar', { params: { fonte: visao }, responseType: 'blob' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(resposta.data);
+      link.download = visao === 'rascunho' ? 'horarios-rascunho.xlsx' : 'horarios-ecole.xlsx';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (e) {
+      // Com responseType blob, a mensagem de erro do servidor chega como arquivo: lê o texto dele.
+      let mensagem = 'Não foi possível baixar o Excel.';
+      try {
+        mensagem = JSON.parse(await e.response.data.text()).mensagem || mensagem;
+      } catch {
+        /* mantém a mensagem padrão */
+      }
+      setErro(mensagem);
+    }
+  }
+
   const publicar = () => {
     if (pendencias.length > 0 && !window.confirm('Há aulas que não couberam. Publicar mesmo assim?')) return;
     executar('publicar', async () => {
@@ -112,14 +132,18 @@ export default function Horarios() {
     setConversa((atual) => [...atual, { papel: 'gestor', texto }]);
 
     await executar('ajustar', async () => {
-      const { data } = await api.post('/horarios/ajustar', { turma_id: Number(turmaId), mensagem: texto });
+      const { data } = await api.post('/horarios/ajustar', {
+        turma_id: Number(turmaId),
+        mensagem: texto,
+        historico: conversa.slice(-8).map((m) => ({ papel: m.papel, texto: m.texto })),
+      });
       setDados(data);
       setPendencias(data.pendencias || []);
       setAjustes(data.ajustes || []);
-      if (data.aplicadas.length > 0) setVisao('rascunho');
+      if (data.aplicadas.length > 0 || data.removidas?.length > 0) setVisao('rascunho');
       setConversa((atual) => [
         ...atual,
-        { papel: 'ia', texto: data.resposta || (data.aplicadas.length ? 'Ajuste aplicado.' : 'Não consegui aplicar esse pedido.'), avisos: data.avisos },
+        { papel: 'ia', texto: data.resposta || (data.aplicadas.length || data.removidas?.length ? 'Ajuste aplicado.' : 'Não consegui aplicar esse pedido.'), avisos: data.avisos },
       ]);
     });
   }
@@ -128,16 +152,6 @@ export default function Horarios() {
   const copiarLink = () => {
     navigator.clipboard?.writeText(linkAlunos).then(() => setSucesso('Link copiado!'));
   };
-
-  const baixarExcelTurma = () =>
-    executar('excel-turma', () =>
-      baixarArquivo(`/horarios/turma/${turmaId}/excel`, 'horario-turma.xlsx', { visao })
-    );
-
-  const baixarExcelGeral = () =>
-    executar('excel-geral', () =>
-      baixarArquivo('/horarios/excel', 'horarios-escola.xlsx', { visao })
-    );
 
   const temRascunho = (dados?.rascunho.length || 0) > 0;
   const temPublicado = (dados?.publicado.length || 0) > 0;
@@ -232,6 +246,9 @@ export default function Horarios() {
               </button>
             </div>
           )}
+          <button type="button" className="botao botao-secundario" onClick={baixarExcel} title="Baixa todas as turmas, no formato do quadro da escola">
+            <FiDownload size={16} /> Baixar Excel ({visao === 'rascunho' ? 'rascunhos' : 'grade oficial'})
+          </button>
         </div>
 
         {!turmaId ? (
@@ -252,30 +269,18 @@ export default function Horarios() {
           <QuadroHorario horarios={horariosVisiveis} estrutura={dados.estrutura} />
         )}
 
-        {dados && (temRascunho || temPublicado || turmas.length > 0) && (
+        {dados && (temRascunho || temPublicado) && (
           <div className="quadro-rodape">
-            <div className="quadro-rodape-grupo">
-              {horariosVisiveis.length > 0 && (
-                <button type="button" className="botao botao-secundario" onClick={baixarExcelTurma} disabled={ocupado !== ''}>
-                  <FiDownload size={16} /> {ocupado === 'excel-turma' ? 'Baixando...' : 'Baixar Excel (turma)'}
-                </button>
-              )}
-              <button type="button" className="botao botao-secundario" onClick={baixarExcelGeral} disabled={ocupado !== ''}>
-                <FiDownload size={16} /> {ocupado === 'excel-geral' ? 'Baixando...' : 'Baixar Excel (todas as turmas)'}
+            {visao === 'rascunho' && temRascunho && (
+              <button type="button" className="botao botao-secundario" onClick={descartar} disabled={ocupado !== ''}>
+                <FiTrash2 size={16} /> Descartar rascunho
               </button>
-            </div>
-            <div className="quadro-rodape-grupo">
-              {visao === 'rascunho' && temRascunho && (
-                <button type="button" className="botao botao-secundario" onClick={descartar} disabled={ocupado !== ''}>
-                  <FiTrash2 size={16} /> Descartar rascunho
-                </button>
-              )}
-              {visao === 'publicado' && temPublicado && (
-                <button type="button" className="botao botao-secundario" onClick={despublicar} disabled={ocupado !== ''}>
-                  <FiTrash2 size={16} /> Remover grade oficial
-                </button>
-              )}
-            </div>
+            )}
+            {visao === 'publicado' && temPublicado && (
+              <button type="button" className="botao botao-secundario" onClick={despublicar} disabled={ocupado !== ''}>
+                <FiTrash2 size={16} /> Remover grade oficial
+              </button>
+            )}
           </div>
         )}
       </div>

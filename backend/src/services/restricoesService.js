@@ -84,23 +84,23 @@ function validarRestricoes(bruto, contexto) {
       partes.push(`até as ${minutosParaHora(antes)}`);
     }
 
+    if (item?.somente_disponibilidade === true) {
+      regra.somente_disponibilidade = true;
+      partes.push('somente na disponibilidade');
+    }
+    const maximo = Number(item?.max_aulas_dia);
+    if (item?.max_aulas_dia != null && Number.isInteger(maximo) && maximo >= 1 && maximo <= 8) {
+      regra.max_aulas_dia = maximo;
+      partes.push(`no máximo ${maximo} aula(s) por dia`);
+    }
+
     const permitidos = lerDias(item?.dias_permitidos);
     const proibidos = lerDias(item?.dias_proibidos);
     if (permitidos) regra.dias_permitidos = permitidos;
     if (proibidos) regra.dias_proibidos = proibidos;
-    if (item?.evitar_dias_seguidos === true) {
-      regra.evitar_dias_seguidos = true;
-      partes.push('evitar dias seguidos');
-    }
 
-    if (
-      regra.depois_de === undefined &&
-      regra.antes_de === undefined &&
-      !permitidos &&
-      !proibidos &&
-      !regra.evitar_dias_seguidos
-    ) {
-      avisos.push('Uma regra sem condição de horário, dia ou espaçamento foi ignorada.');
+    if (regra.depois_de === undefined && regra.antes_de === undefined && !permitidos && !proibidos && !regra.somente_disponibilidade && regra.max_aulas_dia === undefined) {
+      avisos.push('Uma regra sem condição de horário ou dia foi ignorada.');
       continue;
     }
 
@@ -111,4 +111,11 @@ function validarRestricoes(bruto, contexto) {
   return { restricoes, avisos };
 }
 
-module.exports = { validarRestricoes, lerHora, acharPorNome };
+// Números de regras que a IA pediu para remover, limitados às que realmente estão ativas.
+function validarRemocoes(bruto, regrasAtuais) {
+  const existentes = new Set(regrasAtuais.map((r) => r.id));
+  const pedidos = Array.isArray(bruto?.remover) ? bruto.remover : [];
+  return [...new Set(pedidos.map((n) => Number(String(n).replace('#', ''))).filter((id) => existentes.has(id)))];
+}
+
+module.exports = { validarRestricoes, validarRemocoes, lerHora, acharPorNome };

@@ -55,4 +55,8 @@ async function garantirBanco() {
 }
 
 const PORTA = process.env.PORT || 3001;
-garantirBanco().finally(() => app.listen(PORTA, () => console.log(`API do ÉCOLE rodando em http://localhost:${PORTA}`)));
+// Abre a porta na hora; a conferência do banco roda em segundo plano (assim o site não fica fora do ar esperando o banco).
+app.listen(PORTA, () => {
+  console.log(`API do ÉCOLE rodando em http://localhost:${PORTA}`);
+  garantirBanco();
+});
