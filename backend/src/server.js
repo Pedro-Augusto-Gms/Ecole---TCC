@@ -36,19 +36,23 @@ app.use((req, res) => res.status(404).json({ mensagem: 'Rota não encontrada.' }
 // eslint-disable-next-line no-unused-vars
 app.use((erro, req, res, next) => {
   console.error(erro);
-  res.status(500).json({ mensagem: 'Erro interno do servidor.' });
+  // Mostra o motivo na tela para facilitar achar o problema (projeto escolar; sem dados sensíveis na mensagem).
+  const motivo = erro.detail || erro.message || '';
+  res.status(500).json({ mensagem: `Erro interno do servidor${motivo ? `: ${String(motivo).slice(0, 200)}` : '.'}` });
 });
 
-// Garante as colunas novas mesmo que o "npm run db:init" não tenha sido rodado depois de uma atualização.
-async function garantirColunas() {
+// Ao iniciar, aplica o database/schema.sql (todo idempotente). Assim o banco hospedado (Neon) ganha as
+// tabelas e colunas novas sozinho a cada deploy, sem precisar rodar "npm run db:init" na mão.
+async function garantirBanco() {
   const db = require('./config/db');
   try {
-    await db.query('ALTER TABLE turma_disciplinas ADD COLUMN IF NOT EXISTS aulas_semanais INTEGER CHECK (aulas_semanais BETWEEN 1 AND 20)');
-    await db.query('ALTER TABLE disciplinas ADD COLUMN IF NOT EXISTS nome_completo VARCHAR(250)');
+    const sql = fs.readFileSync(path.join(__dirname, '..', '..', 'database', 'schema.sql'), 'utf8');
+    await db.query(sql);
+    console.log('Banco conferido: tabelas e colunas em dia.');
   } catch (erro) {
-    console.error('Não foi possível conferir as colunas do banco:', erro.message);
+    console.error('Não foi possível conferir o banco ao iniciar:', erro.message);
   }
 }
 
 const PORTA = process.env.PORT || 3001;
-garantirColunas().finally(() => app.listen(PORTA, () => console.log(`API do ÉCOLE rodando em http://localhost:${PORTA}`)));
+garantirBanco().finally(() => app.listen(PORTA, () => console.log(`API do ÉCOLE rodando em http://localhost:${PORTA}`)));
