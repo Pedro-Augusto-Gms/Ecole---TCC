@@ -394,3 +394,37 @@
   gap: 16px;
   margin-top: 6px;
 }
+
+/* Seleção em massa nas tabelas */
+.coluna-selecao {
+  width: 44px;
+  text-align: center !important;
+}
+.coluna-selecao input {
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+  accent-color: var(--azul, #0662d8);
+}
+.barra-selecao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--azul-suave);
+  border: 1px solid var(--borda);
+}
+.barra-selecao strong {
+  margin-right: auto;
+}
+.botao-perigo {
+  background: #c62828;
+  color: #fff;
+  border: none;
+}
+.botao-perigo:hover:not(:disabled) {
+  background: #a31f1f;
+}

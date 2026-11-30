@@ -3,6 +3,8 @@ import { FiPlus, FiEdit2, FiTrash2, FiBookOpen } from 'react-icons/fi';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
 import EstadoVazio from '../components/EstadoVazio.jsx';
+import BarraSelecao, { CaixaTodos, CaixaLinha } from '../components/BarraSelecao.jsx';
+import { useSelecao } from '../utils/useSelecao.js';
 import api, { mensagemErro } from '../services/api.js';
 
 const FORMULARIO_VAZIO = { nome: '', aulas_semanais: 2 };
@@ -86,6 +88,23 @@ export default function Disciplinas() {
   }
 
   const filtradas = disciplinas.filter((d) => d.nome.toLowerCase().includes(busca.toLowerCase()));
+  const selecao = useSelecao(filtradas);
+  const [excluindoVarios, setExcluindoVarios] = useState(false);
+
+  async function excluirSelecionados() {
+    const n = selecao.quantidade;
+    if (!window.confirm(`Excluir ${n} disciplina(s) selecionado(s)? Isso também remove os vínculos e horários ligados a eles e não pode ser desfeito.`)) return;
+    setExcluindoVarios(true);
+    try {
+      await api.post('/disciplinas/excluir-varios', { ids: selecao.ids });
+      selecao.limpar();
+      await carregar();
+    } catch (e) {
+      setErroGeral(mensagemErro(e));
+    } finally {
+      setExcluindoVarios(false);
+    }
+  }
 
   return (
     <>
@@ -109,6 +128,8 @@ export default function Disciplinas() {
           <span className="contador">{filtradas.length} registro(s)</span>
         </div>
 
+        <BarraSelecao selecao={selecao} aoExcluir={excluirSelecionados} ocupado={excluindoVarios} />
+
         {carregando ? (
           <p className="texto-suave">Carregando...</p>
         ) : filtradas.length === 0 ? (
@@ -126,6 +147,9 @@ export default function Disciplinas() {
             <table className="tabela">
               <thead>
                 <tr>
+                  <th className="coluna-selecao">
+                    <CaixaTodos selecao={selecao} />
+                  </th>
                   <th>Disciplina</th>
                   <th>Aulas por semana</th>
                   <th className="coluna-acoes">Ações</th>
@@ -134,6 +158,9 @@ export default function Disciplinas() {
               <tbody>
                 {filtradas.map((disciplina) => (
                   <tr key={disciplina.id}>
+                    <td className="coluna-selecao">
+                      <CaixaLinha selecao={selecao} id={disciplina.id} />
+                    </td>
                     <td>
                       <strong title={disciplina.nome_completo || undefined}>{disciplina.nome}</strong>{disciplina.nome_completo && <small className="texto-suave"> {disciplina.nome_completo}</small>}
                     </td>

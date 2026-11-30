@@ -4,6 +4,8 @@ import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
 import EstadoVazio from '../components/EstadoVazio.jsx';
 import GradeDisponibilidade from '../components/GradeDisponibilidade.jsx';
+import BarraSelecao, { CaixaTodos, CaixaLinha } from '../components/BarraSelecao.jsx';
+import { useSelecao } from '../utils/useSelecao.js';
 import api, { mensagemErro } from '../services/api.js';
 
 const FORMULARIO_VAZIO = { nome: '', pontuacao: '', disciplinas: [], disponibilidade: [], informacoes_adicionais: '' };
@@ -99,6 +101,23 @@ export default function Professores() {
   }
 
   const filtrados = professores.filter((p) => p.nome.toLowerCase().includes(busca.toLowerCase()));
+  const selecao = useSelecao(filtrados);
+  const [excluindoVarios, setExcluindoVarios] = useState(false);
+
+  async function excluirSelecionados() {
+    const n = selecao.quantidade;
+    if (!window.confirm(`Excluir ${n} professor(es) selecionado(s)? Isso também remove os vínculos e horários ligados a eles e não pode ser desfeito.`)) return;
+    setExcluindoVarios(true);
+    try {
+      await api.post('/professores/excluir-varios', { ids: selecao.ids });
+      selecao.limpar();
+      await carregar();
+    } catch (e) {
+      setErroGeral(mensagemErro(e));
+    } finally {
+      setExcluindoVarios(false);
+    }
+  }
 
   return (
     <>
@@ -116,6 +135,8 @@ export default function Professores() {
           <span className="contador">{filtrados.length} registro(s)</span>
         </div>
 
+        <BarraSelecao selecao={selecao} aoExcluir={excluirSelecionados} ocupado={excluindoVarios} />
+
         {carregando ? (
           <p className="texto-suave">Carregando...</p>
         ) : filtrados.length === 0 ? (
@@ -129,6 +150,9 @@ export default function Professores() {
             <table className="tabela">
               <thead>
                 <tr>
+                  <th className="coluna-selecao">
+                    <CaixaTodos selecao={selecao} />
+                  </th>
                   <th>Professor</th>
                   <th>Disciplinas</th>
                   <th>Pontuação</th>
@@ -139,6 +163,9 @@ export default function Professores() {
               <tbody>
                 {filtrados.map((professor) => (
                   <tr key={professor.id}>
+                    <td className="coluna-selecao">
+                      <CaixaLinha selecao={selecao} id={professor.id} />
+                    </td>
                     <td>
                       <strong>{professor.nome}</strong>
                     </td>
