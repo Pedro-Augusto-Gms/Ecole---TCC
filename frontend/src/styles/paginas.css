@@ -802,3 +802,22 @@
     font-size: 1.05rem;
   }
 }
+
+/* Celular: marca o dia de hoje e a aula que está acontecendo agora */
+.quadro-dias-abas button.hoje::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
+}
+.dia-agora .dia-hora {
+  background: var(--azul);
+  color: #fff;
+}
+.dia-agora .aula {
+  box-shadow: 0 0 0 2px var(--azul);
+}

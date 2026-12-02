@@ -7,11 +7,24 @@ function diaDeHoje() {
   return dia >= 1 && dia <= 5 ? dia : 1;
 }
 
+// Dia útil de hoje (1 a 5) ou null no fim de semana, e os minutos desde a meia-noite.
+function momentoAtual() {
+  const agora = new Date();
+  const dia = agora.getDay();
+  return { dia: dia >= 1 && dia <= 5 ? dia : null, minutos: agora.getHours() * 60 + agora.getMinutes() };
+}
+
+function emMinutos(hora) {
+  const [h, m] = String(hora).split(':').map(Number);
+  return h * 60 + m;
+}
+
 // Tabela semanal com os horários reais de cada aula e as linhas de intervalo/almoço.
 // No computador/notebook é uma tabela compacta que cabe na tela; no celular vira uma lista de um dia por vez.
 // `estrutura` vem da API: [{ tipo: 'aula', periodo, inicio, fim } | { tipo: 'intervalo', nome, inicio, fim }]
 export default function QuadroHorario({ horarios, estrutura, destacarForaDisponibilidade = false }) {
   const [diaMobile, setDiaMobile] = useState(diaDeHoje);
+  const { dia: hoje, minutos: agoraMin } = momentoAtual();
   const mapa = new Map(horarios.map((h) => [`${h.dia_semana}-${h.periodo}`, h]));
 
   function renderAula(aula) {
@@ -80,8 +93,9 @@ export default function QuadroHorario({ horarios, estrutura, destacarForaDisponi
               type="button"
               role="tab"
               aria-selected={diaMobile === dia.numero}
-              className={diaMobile === dia.numero ? 'ativa' : ''}
+              className={`${diaMobile === dia.numero ? 'ativa' : ''} ${hoje === dia.numero ? 'hoje' : ''}`}
               onClick={() => setDiaMobile(dia.numero)}
+              title={hoje === dia.numero ? 'Hoje' : undefined}
             >
               {dia.abreviado}
             </button>
@@ -94,7 +108,10 @@ export default function QuadroHorario({ horarios, estrutura, destacarForaDisponi
                 {item.nome} · {item.inicio} às {item.fim}
               </li>
             ) : (
-              <li className="dia-aula" key={item.periodo}>
+              <li
+                className={`dia-aula ${hoje === diaMobile && agoraMin >= emMinutos(item.inicio) && agoraMin < emMinutos(item.fim) ? 'dia-agora' : ''}`}
+                key={item.periodo}
+              >
                 <div className="dia-hora">
                   <strong>{item.periodo}ª</strong>
                   <small>
