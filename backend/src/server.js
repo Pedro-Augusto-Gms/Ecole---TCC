@@ -50,6 +50,7 @@ async function garantirBanco() {
     await db.query(sql);
     console.log('Banco conferido: tabelas e colunas em dia.');
     require('./services/acessosProfessores').sincronizarEmSegundoPlano();
+    require('./services/gestores').garantirGestoresEmSegundoPlano();
   } catch (erro) {
     console.error('Não foi possível conferir o banco ao iniciar:', erro.message);
   }
