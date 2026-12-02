@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { FiGrid, FiUsers, FiLayers, FiBookOpen, FiCalendar, FiLogOut, FiUpload } from 'react-icons/fi';
+import { FiGrid, FiUsers, FiLayers, FiBookOpen, FiCalendar, FiLogOut, FiUpload, FiClock } from 'react-icons/fi';
 import Logo from './Logo.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -10,6 +10,7 @@ const ITENS_MENU = [
   { para: '/disciplinas', rotulo: 'Disciplinas', icone: FiBookOpen },
   { para: '/importar', rotulo: 'Importar (IA)', icone: FiUpload },
   { para: '/horarios', rotulo: 'Horários', icone: FiCalendar },
+  { para: '/ponto-registros', rotulo: 'Ponto', icone: FiClock },
 ];
 
 export default function Sidebar({ aberta, aoNavegar }) {

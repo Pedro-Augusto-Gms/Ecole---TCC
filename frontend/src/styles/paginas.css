@@ -380,30 +380,8 @@
 }
 .quadro-rodape {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+  justify-content: flex-end;
   margin-top: 14px;
-}
-.quadro-rodape-grupo {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.publico-barra {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.publico-barra .publico-seletor {
-  flex: 1;
-  min-width: 220px;
-  margin-bottom: 0;
 }
 .chat-mensagens {
   display: flex;
@@ -513,9 +491,6 @@
   padding: 28px 24px;
   margin: 0 auto;
 }
-.publico-conteudo-largo {
-  max-width: 1480px;
-}
 .publico-conteudo h1 {
   font-size: 1.65rem;
 }
@@ -524,97 +499,6 @@
 }
 .publico-seletor {
   max-width: 360px;
-}
-
-/* Quadro geral (todas as turmas no estilo mural escolar) */
-.quadro-geral-rolagem {
-  max-height: 75vh;
-  overflow: auto;
-}
-.quadro-geral {
-  width: max-content;
-  min-width: 100%;
-  table-layout: auto;
-}
-.quadro-geral thead th {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-}
-.quadro-geral-dia-topo,
-.quadro-geral-dia {
-  position: sticky;
-  left: 0;
-  width: 44px;
-  min-width: 44px;
-  max-width: 44px;
-  box-shadow: -6px 0 0 var(--branco);
-}
-.quadro-geral-dia-topo {
-  z-index: 4 !important;
-  color: var(--azul-escuro) !important;
-  background: var(--azul-claro) !important;
-}
-.quadro-geral-dia {
-  z-index: 2;
-  padding: 10px 4px !important;
-  background: var(--azul-escuro) !important;
-  color: var(--branco) !important;
-  vertical-align: middle;
-  text-align: center;
-}
-.quadro-geral-dia span {
-  display: inline-block;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-}
-.quadro-geral-hora-topo,
-.quadro-geral-hora {
-  position: sticky;
-  left: 50px;
-  width: 96px;
-  min-width: 96px;
-  max-width: 96px;
-  box-shadow: -6px 0 0 var(--branco), 6px 0 8px -6px rgba(20, 35, 59, 0.16);
-}
-.quadro-geral-hora-topo {
-  z-index: 4 !important;
-}
-.quadro-geral-hora {
-  z-index: 2;
-}
-.quadro-geral-intervalo-hora {
-  background: var(--aviso-claro) !important;
-  color: var(--aviso) !important;
-}
-.quadro-geral-intervalo-celula {
-  text-align: left !important;
-  padding-left: 14px !important;
-}
-.quadro-geral-turma-topo {
-  min-width: 168px;
-}
-.quadro-geral-turma-topo small {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.72rem;
-  font-weight: 500;
-  opacity: 0.85;
-}
-.quadro-geral tbody tr:not(.linha-intervalo):not(.quadro-geral-separador) td {
-  min-width: 168px;
-}
-.quadro-geral-separador td {
-  height: 12px !important;
-  padding: 0;
-  border-top: 2px solid var(--borda);
-}
-.aula-fora {
-  height: 100%;
-  border-radius: 8px;
-  background: rgba(244, 248, 254, 0.55);
 }
 @media (max-width: 700px) {
   .chat-form {
@@ -627,3 +511,155 @@
 }
 
 .abas-importar { margin-bottom: 20px; }
+
+/* Aula que o professor não marcou como disponível (só aparece para a gestão) */
+.aula-fora {
+  outline: 2px solid #c62828;
+  outline-offset: -2px;
+}
+.aula-aviso {
+  display: block;
+  margin-top: 2px;
+  font-weight: 700;
+  color: #c62828;
+}
+
+/* ---- Tela de ponto (sala dos professores) ---- */
+.ponto-pagina {
+  min-height: 100vh;
+  background: var(--fundo);
+}
+.ponto-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 24px;
+  background: var(--branco);
+  border-bottom: 1px solid var(--borda);
+}
+.ponto-conteudo {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+.ponto-relogio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 20px;
+  color: var(--azul);
+}
+.ponto-relogio strong {
+  font-size: 3rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.ponto-relogio span {
+  color: var(--texto-suave);
+  text-transform: capitalize;
+}
+.ponto-titulo {
+  margin: 0 0 4px;
+}
+.ponto-busca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 0 14px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--branco);
+}
+.ponto-busca input {
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 14px 0;
+  font-size: 1.05rem;
+  background: transparent;
+}
+.ponto-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.ponto-professor {
+  padding: 18px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--azul-suave);
+  color: var(--texto);
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ponto-professor:hover,
+.ponto-professor:focus-visible {
+  background: var(--azul);
+  color: #fff;
+  border-color: var(--azul);
+}
+.ponto-confirmar {
+  text-align: center;
+}
+.ponto-botoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+.ponto-botao-grande {
+  padding: 18px 28px;
+  font-size: 1.15rem;
+}
+.ponto-sucesso {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 20px;
+  border-radius: 16px;
+  background: #e6f6ec;
+  color: #14602e;
+  text-align: center;
+}
+.ponto-sucesso h1 {
+  margin: 0;
+}
+.ponto-sucesso p {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+/* ---- Ponto no celular do professor ---- */
+.ponto-celular {
+  max-width: 520px;
+}
+.ponto-botao-largo {
+  width: 100%;
+  justify-content: center;
+  margin-top: 14px;
+}
+.ponto-ultimo {
+  margin-top: 16px;
+  text-align: left;
+}
+.ponto-hoje {
+  margin-top: 22px;
+  text-align: left;
+}
+.ponto-hoje ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.ponto-hoje li {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--borda);
+}

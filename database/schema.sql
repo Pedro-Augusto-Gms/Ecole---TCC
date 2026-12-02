@@ -126,3 +126,23 @@ CREATE TABLE IF NOT EXISTS restricoes (
 -- ---------------------------------------------------------------------------
 ALTER TABLE turma_disciplinas ADD COLUMN IF NOT EXISTS aulas_semanais INTEGER CHECK (aulas_semanais BETWEEN 1 AND 20);
 ALTER TABLE disciplinas ADD COLUMN IF NOT EXISTS nome_completo VARCHAR(250);
+
+-- ---------------------------------------------------------------------------
+-- Ponto dos professores (usuário com perfil "ponto" só vê a tela de bater ponto)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS registros_ponto (
+    id              SERIAL PRIMARY KEY,
+    professor_id    INTEGER REFERENCES professores(id) ON DELETE SET NULL,
+    professor_nome  VARCHAR(120) NOT NULL,
+    tipo            VARCHAR(10)  NOT NULL CHECK (tipo IN ('entrada', 'saida')),
+    registrado_em   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_registros_ponto_data ON registros_ponto (registrado_em);
+
+-- ---------------------------------------------------------------------------
+-- Acesso de cada professor (perfil "professor"): login "Nome Sobrenome", senha "nome123"
+-- ---------------------------------------------------------------------------
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS professor_id INTEGER REFERENCES professores(id) ON DELETE CASCADE;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS usuario_chave VARCHAR(160);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_professor ON usuarios (professor_id) WHERE professor_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_usuarios_chave ON usuarios (usuario_chave) WHERE usuario_chave IS NOT NULL;

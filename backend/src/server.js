@@ -49,6 +49,7 @@ async function garantirBanco() {
     const sql = fs.readFileSync(path.join(__dirname, '..', '..', 'database', 'schema.sql'), 'utf8');
     await db.query(sql);
     console.log('Banco conferido: tabelas e colunas em dia.');
+    require('./services/acessosProfessores').sincronizarEmSegundoPlano();
   } catch (erro) {
     console.error('Não foi possível conferir o banco ao iniciar:', erro.message);
   }

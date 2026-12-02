@@ -4,6 +4,9 @@ import Layout from '../components/Layout.jsx';
 
 // Só deixa entrar nas páginas internas quem estiver logado.
 export default function RotaPrivada() {
-  const { autenticado } = useAuth();
-  return autenticado ? <Layout /> : <Navigate to="/login" replace />;
+  const { autenticado, usuario } = useAuth();
+  if (!autenticado) return <Navigate to="/login" replace />;
+  // A sala dos professores e cada professor só enxergam a tela de ponto.
+  if (usuario?.perfil === 'ponto' || usuario?.perfil === 'professor') return <Navigate to="/ponto" replace />;
+  return <Layout />;
 }

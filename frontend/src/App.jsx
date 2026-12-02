@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import RotaPrivada from './routes/RotaPrivada.jsx';
+import RotaPonto from './routes/RotaPonto.jsx';
+import PontoRegistros from './pages/PontoRegistros.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Professores from './pages/Professores.jsx';
@@ -14,6 +16,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/grade" element={<Grade />} />
+      <Route path="/ponto" element={<RotaPonto />} />
 
       <Route element={<RotaPrivada />}>
         <Route path="/" element={<Dashboard />} />
@@ -22,6 +25,7 @@ export default function App() {
         <Route path="/disciplinas" element={<Disciplinas />} />
         <Route path="/importar" element={<Importar />} />
         <Route path="/horarios" element={<Horarios />} />
+        <Route path="/ponto-registros" element={<PontoRegistros />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -3,6 +3,7 @@ const { extrairProfessores, extrairGrade } = require('../services/ia');
 const { sanitizarGrade } = require('../services/gradeService');
 const { normalizar, numeroOuNull, sanitizarDisponibilidade, sanitizarResultado } = require('../services/importacaoService');
 const { registrarAtividade } = require('../utils/atividades');
+const { sincronizarEmSegundoPlano } = require('../services/acessosProfessores');
 
 const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'text/plain'];
 const MAX_ARQUIVOS = 6;
@@ -134,6 +135,7 @@ exports.confirmar = async (req, res) => {
   await registrarAtividade(
     `Importação por IA: ${resumo.criados} professor(es) novo(s), ${resumo.atualizados} atualizado(s), ${resumo.disciplinas_criadas} disciplina(s) criada(s)`
   );
+  sincronizarEmSegundoPlano();
   res.json(resumo);
 };
 

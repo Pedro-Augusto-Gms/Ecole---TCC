@@ -129,3 +129,28 @@
     min-height: 100vh;
   }
 }
+
+/* Abas Gestão / Aluno / Professor */
+.login-abas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 22px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--azul-claro);
+}
+.login-abas button {
+  padding: 10px 6px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--texto-suave);
+  font-weight: 700;
+  cursor: pointer;
+}
+.login-abas button.ativa {
+  background: var(--azul);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(6, 98, 216, 0.25);
+}

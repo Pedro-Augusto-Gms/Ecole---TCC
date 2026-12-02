@@ -12,8 +12,8 @@ export function AuthProvider({ children }) {
     }
   });
 
-  async function entrar(identificador, senha) {
-    const { data } = await api.post('/auth/login', { usuario: identificador, senha });
+  async function entrar(identificador, senha, tipo = 'gestao') {
+    const { data } = await api.post('/auth/login', { usuario: identificador, senha, tipo });
     localStorage.setItem(CHAVE_TOKEN, data.token);
     localStorage.setItem(CHAVE_USUARIO, JSON.stringify(data.usuario));
     setUsuario(data.usuario);

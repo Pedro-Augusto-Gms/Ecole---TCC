@@ -126,14 +126,14 @@ const ESTILOS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-function xmlDaPlanilha({ celulas, mesclagens, alturas, colunas }) {
+function xmlDaPlanilha({ celulas, mesclagens, alturas, colunas, larguras: larguras_ }) {
   const porLinha = new Map();
   for (const c of celulas) {
     if (!porLinha.has(c.linha)) porLinha.set(c.linha, []);
     porLinha.get(c.linha).push(c);
   }
 
-  const larguras = Array.from({ length: colunas }, (_, i) => (i === 0 ? 20 : i % 2 === 1 ? 14 : 22));
+  const larguras = larguras_ || Array.from({ length: colunas }, (_, i) => (i === 0 ? 20 : i % 2 === 1 ? 14 : 22));
   const cols = larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
 
   const linhas = [...porLinha.keys()]
@@ -230,7 +230,19 @@ function montarZip(arquivos) {
 }
 
 function gerarXlsx(turmas, aulas, nomeAba = 'Horário') {
-  const planilha = montarPlanilha(turmas, aulas);
+  return empacotar(montarPlanilha(turmas, aulas), nomeAba);
+}
+
+// Planilha simples: uma linha de títulos e as linhas de dados (usada no relatório de ponto).
+function gerarXlsxTabela(nomeAba, titulos, linhas) {
+  const celulas = [];
+  titulos.forEach((titulo, c) => celulas.push({ linha: 0, coluna: c, texto: titulo, estilo: ESTILO.turma }));
+  linhas.forEach((valores, i) => valores.forEach((texto, c) => celulas.push({ linha: i + 1, coluna: c, texto: String(texto ?? ''), estilo: ESTILO.aula })));
+  const larguras = titulos.map((_, c) => (c === 2 ? 36 : 16));
+  return empacotar({ celulas, mesclagens: [], alturas: { 0: 22 }, colunas: titulos.length, larguras }, nomeAba);
+}
+
+function empacotar(planilha, nomeAba) {
   return montarZip([
     {
       nome: '[Content_Types].xml',
@@ -257,4 +269,4 @@ function gerarXlsx(turmas, aulas, nomeAba = 'Horário') {
   ]);
 }
 
-module.exports = { gerarXlsx, montarPlanilha };
+module.exports = { gerarXlsx, gerarXlsxTabela, montarPlanilha };

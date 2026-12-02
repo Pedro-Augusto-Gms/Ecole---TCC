@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { MAX_PERIODOS } = require('../config/horarios');
 const { registrarAtividade } = require('../utils/atividades');
+const { sincronizarEmSegundoPlano } = require('../services/acessosProfessores');
 
 const CONSULTA_BASE = `
   SELECT p.*,
@@ -85,6 +86,7 @@ exports.criar = async (req, res) => {
       return rows[0].id;
     });
     await registrarAtividade(`Professor(a) ${dados.nome} cadastrado(a)`);
+    sincronizarEmSegundoPlano();
     const { rows } = await db.query(`${CONSULTA_BASE} WHERE p.id = $1`, [id]);
     res.status(201).json(rows[0]);
   } catch (erro) {
@@ -110,6 +112,7 @@ exports.atualizar = async (req, res) => {
     if (!encontrado) return res.status(404).json({ mensagem: 'Professor não encontrado.' });
 
     await registrarAtividade(`Professor(a) ${dados.nome} atualizado(a)`);
+    sincronizarEmSegundoPlano();
     const { rows } = await db.query(`${CONSULTA_BASE} WHERE p.id = $1`, [req.params.id]);
     res.json(rows[0]);
   } catch (erro) {
