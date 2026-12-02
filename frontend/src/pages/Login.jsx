@@ -33,7 +33,14 @@ export default function Login() {
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
-  const [tipo, setTipo] = useState('gestao');
+  const [tipo, setTipo] = useState(() => {
+    try {
+      const salvo = localStorage.getItem('ecole_aba_login');
+      return salvo === 'professor' ? 'professor' : 'gestao';
+    } catch {
+      return 'gestao';
+    }
+  });
 
   function trocarAba(novoTipo) {
     setTipo(novoTipo);

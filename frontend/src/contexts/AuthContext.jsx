@@ -16,6 +16,11 @@ export function AuthProvider({ children }) {
     const { data } = await api.post('/auth/login', { usuario: identificador, senha, tipo });
     localStorage.setItem(CHAVE_TOKEN, data.token);
     localStorage.setItem(CHAVE_USUARIO, JSON.stringify(data.usuario));
+    try {
+      localStorage.setItem('ecole_aba_login', tipo); // na próxima vez, o login já abre na aba certa
+    } catch {
+      /* sem armazenamento: sem problema */
+    }
     setUsuario(data.usuario);
   }
 

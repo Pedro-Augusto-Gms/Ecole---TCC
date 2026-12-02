@@ -1,58 +1,117 @@
+import { useState } from 'react';
 import { DIAS } from '../utils/constantes.js';
 
-/** Célula padrão de aula usada tanto no quadro individual quanto no mural geral. */
-export function CelulaAula({ aula }) {
-  if (!aula) return <div className="aula-vazia">—</div>;
-  return (
-    <div className={`aula aula-cor-${aula.disciplina_id % 6}`} title={aula.disciplina_completa || undefined}>
-      <strong>{aula.disciplina}</strong>
-      <span>{aula.professor}</span>
-    </div>
-  );
+// Dia da semana de hoje (1 = segunda ... 5 = sexta); fim de semana abre na segunda.
+function diaDeHoje() {
+  const dia = new Date().getDay();
+  return dia >= 1 && dia <= 5 ? dia : 1;
 }
 
 // Tabela semanal com os horários reais de cada aula e as linhas de intervalo/almoço.
+// No computador/notebook é uma tabela compacta que cabe na tela; no celular vira uma lista de um dia por vez.
 // `estrutura` vem da API: [{ tipo: 'aula', periodo, inicio, fim } | { tipo: 'intervalo', nome, inicio, fim }]
-export default function QuadroHorario({ horarios, estrutura }) {
+export default function QuadroHorario({ horarios, estrutura, destacarForaDisponibilidade = false }) {
+  const [diaMobile, setDiaMobile] = useState(diaDeHoje);
   const mapa = new Map(horarios.map((h) => [`${h.dia_semana}-${h.periodo}`, h]));
 
+  function renderAula(aula) {
+    const fora = destacarForaDisponibilidade && aula.fora_disponibilidade;
+    return (
+      <div
+        className={`aula aula-cor-${aula.disciplina_id % 6} ${fora ? 'aula-fora' : ''}`}
+        title={fora ? `${aula.professor} NÃO marcou este horário como disponível` : `${aula.disciplina_completa || aula.disciplina} · ${aula.professor}`}
+      >
+        <strong>{aula.disciplina}</strong>
+        <span>{aula.professor}</span>
+        {fora && <small className="aula-aviso">⚠ fora da disponibilidade</small>}
+      </div>
+    );
+  }
+
   return (
-    <div className="quadro-horario-rolagem">
-      <table className="quadro-horario">
-        <thead>
-          <tr>
-            <th className="quadro-periodo">Horário</th>
-            {DIAS.map((dia) => (
-              <th key={dia.numero}>{dia.nome}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
+    <>
+      {/* Notebook / computador */}
+      <div className="quadro-horario-rolagem">
+        <table className="quadro-horario">
+          <thead>
+            <tr>
+              <th className="quadro-periodo">Horário</th>
+              {DIAS.map((dia) => (
+                <th key={dia.numero}>
+                  <span className="dia-longo">{dia.nome}</span>
+                  <span className="dia-curto">{dia.abreviado}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {estrutura.map((item) =>
+              item.tipo === 'intervalo' ? (
+                <tr className="linha-intervalo" key={`${item.nome}-${item.inicio}`}>
+                  <td colSpan={DIAS.length + 1}>
+                    {item.nome} · {item.inicio} às {item.fim}
+                  </td>
+                </tr>
+              ) : (
+                <tr key={item.periodo}>
+                  <th className="quadro-periodo">
+                    {item.periodo}ª aula
+                    <small>
+                      {item.inicio} – {item.fim}
+                    </small>
+                  </th>
+                  {DIAS.map((dia) => {
+                    const aula = mapa.get(`${dia.numero}-${item.periodo}`);
+                    return <td key={dia.numero}>{aula ? renderAula(aula) : <div className="aula-vazia">—</div>}</td>;
+                  })}
+                </tr>
+              )
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Celular: um dia por vez */}
+      <div className="quadro-dias">
+        <div className="quadro-dias-abas" role="tablist">
+          {DIAS.map((dia) => (
+            <button
+              key={dia.numero}
+              type="button"
+              role="tab"
+              aria-selected={diaMobile === dia.numero}
+              className={diaMobile === dia.numero ? 'ativa' : ''}
+              onClick={() => setDiaMobile(dia.numero)}
+            >
+              {dia.abreviado}
+            </button>
+          ))}
+        </div>
+        <ul className="quadro-dias-lista">
           {estrutura.map((item) =>
             item.tipo === 'intervalo' ? (
-              <tr className="linha-intervalo" key={`${item.nome}-${item.inicio}`}>
-                <td colSpan={DIAS.length + 1}>
-                  {item.nome} · {item.inicio} às {item.fim}
-                </td>
-              </tr>
+              <li className="dia-intervalo" key={`${item.nome}-${item.inicio}`}>
+                {item.nome} · {item.inicio} às {item.fim}
+              </li>
             ) : (
-              <tr key={item.periodo}>
-                <th className="quadro-periodo">
-                  {item.periodo}ª aula
+              <li className="dia-aula" key={item.periodo}>
+                <div className="dia-hora">
+                  <strong>{item.periodo}ª</strong>
                   <small>
-                    {item.inicio} – {item.fim}
+                    {item.inicio}
+                    <br />
+                    {item.fim}
                   </small>
-                </th>
-                {DIAS.map((dia) => (
-                  <td key={dia.numero}>
-                    <CelulaAula aula={mapa.get(`${dia.numero}-${item.periodo}`)} />
-                  </td>
-                ))}
-              </tr>
+                </div>
+                {(() => {
+                  const aula = mapa.get(`${diaMobile}-${item.periodo}`);
+                  return aula ? renderAula(aula) : <div className="aula-vazia">—</div>;
+                })()}
+              </li>
             )
           )}
-        </tbody>
-      </table>
-    </div>
+        </ul>
+      </div>
+    </>
   );
 }
