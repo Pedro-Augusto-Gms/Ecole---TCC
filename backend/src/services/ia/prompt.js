@@ -11,13 +11,15 @@ Para CADA professor, extraia:
 - "disponibilidade": lista dos horários em que o professor está disponível (veja abaixo).
 - "informacoes_adicionais": observações relevantes do formulário, ou "" se não houver.
 
-Como ler a DISPONIBILIDADE (formulário da escola):
-- Os dias aparecem como 2ª, 3ª, 4ª, 5ª e 6ª. Isso é o dia da semana: 2ª = segunda-feira (dia_semana 1), 3ª = terça (2), 4ª = quarta (3), 5ª = quinta (4), 6ª = sexta (5). Não confunda "6ª" (sexta-feira) com a sexta AULA.
-- O formulário tem 6 colunas ou linhas de aulas na MANHÃ e 6 na TARDE (nem todas existem de fato no dia).
-- Inclua SOMENTE as células claramente marcadas como disponíveis.
-- Cada horário disponível é um objeto {"dia_semana": 1 a 5, "turno": "manha" ou "tarde", "aula": 1 a 6}, onde "aula" é a posição da aula dentro do turno (1ª aula da manhã = {"turno":"manha","aula":1}). O sistema converte isso sozinho.
-- Se o formulário numerar as aulas do dia inteiro de 1 a 8 (sem separar manhã e tarde), use {"dia_semana": N, "periodo": N}.
-- Se a disponibilidade vier só como turno (ex.: "manhã", "noite") sem indicar quais aulas, NÃO converta: deixe a lista vazia e registre em "avisos".
+Como ler a DISPONIBILIDADE:
+- Relatório "Disponibilidade de horário": cada professor começa em "Docente: NOME" e tem 3 tabelas (Manhã, Tarde, Noite). Linhas = aulas 1ª a 6ª; colunas = dias 2ª, 3ª, 4ª, 5ª, 6ª, Sab. Um "X" na célula = disponível. Célula vazia = indisponível. Ignore Noite e Sab.
+- Dias: 2ª = segunda (dia_semana 1), 3ª = 2, 4ª = 3, 5ª = 4, 6ª = sexta (5). "6ª" na coluna é sexta-feira, não a sexta aula.
+- Cada horário disponível: {"dia_semana": 1 a 5, "turno": "manha" ou "tarde", "aula": 1 a 6}. O sistema converte.
+- Se numerar as aulas do dia de 1 a 8, use {"dia_semana": N, "periodo": N}.
+- Se vier só o turno (sem aulas), deixe a lista vazia e avise.
+- Inclua SOMENTE células claramente marcadas.
+
+VELOCIDADE: leia direto, sem explicar nem deliberar. Responda apenas o JSON.
 
 Regras gerais:
 - Não invente dados. Se algo estiver ilegível, ambíguo ou ausente, deixe o campo vazio (lista vazia, null ou "") e explique em "avisos".

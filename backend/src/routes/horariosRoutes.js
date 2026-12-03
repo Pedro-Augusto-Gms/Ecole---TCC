@@ -3,6 +3,8 @@ const controlador = require('../controllers/horariosController');
 const asyncHandler = require('../utils/asyncHandler');
 
 router.get('/turma/:turmaId', asyncHandler(controlador.listarPorTurma));
+router.get('/turma/:turmaId/excel', asyncHandler(controlador.exportarExcelTurma));
+router.get('/excel', asyncHandler(controlador.exportarExcelGeral));
 router.get('/exportar', asyncHandler(controlador.exportar));
 router.post('/gerar', asyncHandler(controlador.gerar));
 router.post('/publicar', asyncHandler(controlador.publicar));

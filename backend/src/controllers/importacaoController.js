@@ -4,6 +4,7 @@ const { sanitizarGrade } = require('../services/gradeService');
 const { normalizar, numeroOuNull, sanitizarDisponibilidade, sanitizarResultado } = require('../services/importacaoService');
 const { registrarAtividade } = require('../utils/atividades');
 const { sincronizarEmSegundoPlano } = require('../services/acessosProfessores');
+const { lerRelatorioDisponibilidade } = require('../services/disponibilidadePdf');
 
 const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf', 'text/plain'];
 const MAX_ARQUIVOS = 6;
@@ -29,12 +30,40 @@ exports.ler = async (req, res) => {
     if (!res.writableEnded) cancelador.abort();
   });
 
-  let bruto;
-  try {
-    bruto = await extrairProfessores(arquivos, { signal: cancelador.signal });
-  } catch (erro) {
-    if (erro.status === 499) return undefined;
-    return res.status(erro.status || 502).json({ mensagem: erro.message });
+  // PDFs no formato do relatório de disponibilidade são lidos direto (instantâneo, sem IA).
+  const bruto = { professores: [], avisos: [] };
+  const paraIA = [];
+  for (const arquivo of arquivos) {
+    let docentes = null;
+    if (arquivo.tipo === 'application/pdf') {
+      try {
+        docentes = await lerRelatorioDisponibilidade(Buffer.from(arquivo.dados, 'base64'));
+      } catch {
+        docentes = null;
+      }
+    }
+    if (docentes) {
+      for (const d of docentes) {
+        bruto.professores.push({ nome: d.nome, pontuacao: null, disciplinas: [], disponibilidade: d.disponibilidade, informacoes_adicionais: '' });
+        if (d.disponibilidade.length === 0) bruto.avisos.push(`${d.nome}: nenhum horário marcado no relatório.`);
+      }
+      bruto.avisos.push(
+        `"${arquivo.nome}": lido direto do relatório (${docentes.length} docentes). Considerados: 2ª a 6ª, manhã (aulas 1–6) e tarde (aulas 1–3). Noite, sábado e tarde 4ª–6ª aula foram ignorados. Disciplinas e pontuação não vêm neste relatório.`
+      );
+    } else {
+      paraIA.push(arquivo);
+    }
+  }
+
+  if (paraIA.length > 0) {
+    try {
+      const daIA = await extrairProfessores(paraIA, { signal: cancelador.signal });
+      bruto.professores.push(...(daIA?.professores || []));
+      bruto.avisos.push(...(daIA?.avisos || []));
+    } catch (erro) {
+      if (erro.status === 499) return undefined;
+      return res.status(erro.status || 502).json({ mensagem: erro.message });
+    }
   }
 
   const { professores, avisos } = sanitizarResultado(bruto);

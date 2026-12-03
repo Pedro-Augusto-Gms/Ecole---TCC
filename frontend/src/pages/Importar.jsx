@@ -187,7 +187,7 @@ function ImportarProfessores() {
 
           {lendo && (
             <p className="texto-suave previa-nota">
-              A IA está lendo os arquivos ({segundos}s). Normalmente leva de 10 a 60 segundos. Não feche nem recarregue a página.
+              A IA está lendo os arquivos ({segundos}s). PDF de disponibilidade é lido na hora; fotos levam de 10 a 60 segundos. Não feche nem recarregue a página.
             </p>
           )}
 

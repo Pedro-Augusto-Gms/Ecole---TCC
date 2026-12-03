@@ -1,12 +1,12 @@
 const db = require('../config/db');
 const { estruturaDoDia } = require('../config/horarios');
 const { gerarHorario } = require('../services/geradorHorarios');
-const { buscarHorarios } = require('../services/consultasHorarios');
+const { buscarHorarios, buscarTurmasParaExportacao } = require('../services/consultasHorarios');
 const { validarRestricoes, validarRemocoes } = require('../services/restricoesService');
 const { consultarIA } = require('../services/ia');
 const { montarPromptAjuste } = require('../services/ia/promptAjuste');
 const { registrarAtividade } = require('../utils/atividades');
-const { gerarXlsx } = require('../services/exportarExcel');
+const { enviarExcelHorarios, slugArquivo } = require('../services/excelHorarios');
 
 // Tudo que a tela precisa saber sobre uma turma: rascunho, grade oficial, horários do dia e regras ativas.
 async function dadosDaTurma(turmaId) {
@@ -257,27 +257,55 @@ exports.removerRestricao = async (req, res) => {
   res.json(dados || { removida: true });
 };
 
-// Baixa os horários de todas as turmas em Excel. fonte = "publicado" (grade oficial) ou "rascunho".
-exports.exportar = async (req, res) => {
-  const fonte = req.query.fonte === 'rascunho' ? 'rascunho' : 'publicado';
-  const tabela = fonte === 'rascunho' ? 'horarios_rascunho' : 'horarios';
-
-  const aulas = await db.query(
-    `SELECT h.turma_id, h.dia_semana, h.periodo, d.nome AS disciplina, p.nome AS professor
-       FROM ${tabela} h
-       JOIN disciplinas d ON d.id = h.disciplina_id
-       JOIN professores p ON p.id = h.professor_id`
-  );
-  if (aulas.rowCount === 0) {
-    return res.status(400).json({ mensagem: fonte === 'rascunho' ? 'Não há rascunhos para exportar.' : 'Nenhuma grade oficial publicada para exportar.' });
+async function exportarPlanilha(res, { turmaId = null, visao = 'publicado' }) {
+  const fonte = visao === 'rascunho' ? 'rascunho' : 'publicado';
+  const turmasComHorarios = await buscarTurmasParaExportacao({ turmaId, visao: fonte });
+  if (turmasComHorarios.length === 0) {
+    const mensagem = turmaId
+      ? 'Não há aulas nesta visão para exportar.'
+      : fonte === 'rascunho'
+        ? 'Não há rascunhos ou grades publicadas para exportar.'
+        : 'Nenhuma grade oficial publicada para exportar.';
+    return res.status(400).json({ mensagem });
   }
 
-  const ids = [...new Set(aulas.rows.map((a) => a.turma_id))];
-  const turmas = await db.query('SELECT id, nome, aulas_por_dia FROM turmas WHERE id = ANY($1::int[]) ORDER BY nome', [ids]);
+  if (turmaId) {
+    const nomeTurma = turmasComHorarios[0].turma.nome;
+    const sufixo = fonte === 'rascunho' ? '-rascunho' : '';
+    return enviarExcelHorarios(res, {
+      titulo: `HORÁRIO · ${nomeTurma}`,
+      nomeArquivo: `horario-${slugArquivo(nomeTurma)}${sufixo}.xlsx`,
+      turmasComHorarios,
+    });
+  }
 
-  const arquivo = gerarXlsx(turmas.rows, aulas.rows);
-  const nome = fonte === 'rascunho' ? 'horarios-rascunho.xlsx' : 'horarios-ecole.xlsx';
-  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="${nome}"`);
-  res.send(arquivo);
+  return enviarExcelHorarios(res, {
+    titulo: 'HORÁRIO ESCOLAR',
+    nomeArquivo: fonte === 'rascunho' ? 'horarios-rascunho.xlsx' : 'horarios-ecole.xlsx',
+    turmasComHorarios,
+  });
+}
+
+// Baixa os horários de uma turma específica em Excel. visao = "rascunho" ou "publicado".
+exports.exportarExcelTurma = async (req, res) => {
+  const turmaId = Number(req.params.turmaId);
+  if (!Number.isInteger(turmaId)) return res.status(400).json({ mensagem: 'Turma inválida.' });
+  const visao = req.query.visao || req.query.fonte || 'rascunho';
+  return exportarPlanilha(res, { turmaId, visao });
+};
+
+// Baixa os horários de todas as turmas em Excel. visao = "publicado" (grade oficial) ou "rascunho".
+exports.exportarExcelGeral = async (req, res) => {
+  const visao = req.query.visao || req.query.fonte || 'publicado';
+  return exportarPlanilha(res, { visao });
+};
+
+// Mantido por compatibilidade com chamadas antigas a /horarios/exportar.
+exports.exportar = async (req, res) => {
+  const turmaId = req.query.turma_id ? Number(req.query.turma_id) : null;
+  if (req.query.turma_id && !Number.isInteger(turmaId)) {
+    return res.status(400).json({ mensagem: 'Turma inválida.' });
+  }
+  const visao = req.query.visao || req.query.fonte || 'publicado';
+  return exportarPlanilha(res, { turmaId, visao });
 };

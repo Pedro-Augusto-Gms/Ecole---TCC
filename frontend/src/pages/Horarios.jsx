@@ -4,6 +4,7 @@ import PageHeader from '../components/PageHeader.jsx';
 import QuadroHorario from '../components/QuadroHorario.jsx';
 import EstadoVazio from '../components/EstadoVazio.jsx';
 import api, { mensagemErro } from '../services/api.js';
+import { baixarArquivo } from '../utils/arquivos.js';
 
 export default function Horarios() {
   const [turmas, setTurmas] = useState([]);
@@ -64,26 +65,15 @@ export default function Horarios() {
       setVisao('rascunho');
     });
 
-  async function baixarExcel() {
-    setErro('');
-    try {
-      const resposta = await api.get('/horarios/exportar', { params: { fonte: visao }, responseType: 'blob' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(resposta.data);
-      link.download = visao === 'rascunho' ? 'horarios-rascunho.xlsx' : 'horarios-ecole.xlsx';
-      link.click();
-      URL.revokeObjectURL(link.href);
-    } catch (e) {
-      // Com responseType blob, a mensagem de erro do servidor chega como arquivo: lê o texto dele.
-      let mensagem = 'Não foi possível baixar o Excel.';
-      try {
-        mensagem = JSON.parse(await e.response.data.text()).mensagem || mensagem;
-      } catch {
-        /* mantém a mensagem padrão */
-      }
-      setErro(mensagem);
-    }
-  }
+  const baixarExcelTurma = () =>
+    executar('excel-turma', () =>
+      baixarArquivo(`/horarios/turma/${turmaId}/excel`, 'horario-turma.xlsx', { visao })
+    );
+
+  const baixarExcelGeral = () =>
+    executar('excel-geral', () =>
+      baixarArquivo('/horarios/excel', 'horarios-escola.xlsx', { visao })
+    );
 
   const publicar = () => {
     if (pendencias.length > 0 && !window.confirm('Há aulas que não couberam. Publicar mesmo assim?')) return;
@@ -236,19 +226,32 @@ export default function Horarios() {
       <div className="cartao">
         <div className="quadro-topo">
           <h2 className="cartao-titulo">Quadro semanal{dados ? ` · ${dados.turma.nome}` : ''}</h2>
-          {dados && (
+          {(dados || turmas.length > 0) && (
             <div className="abas-visao">
               <button type="button" className={visao === 'rascunho' ? 'ativa' : ''} onClick={() => setVisao('rascunho')}>
-                Rascunho{temRascunho ? ` (${dados.rascunho.length})` : ''}
+                Rascunho{dados && temRascunho ? ` (${dados.rascunho.length})` : ''}
               </button>
               <button type="button" className={visao === 'publicado' ? 'ativa' : ''} onClick={() => setVisao('publicado')}>
-                Grade oficial{temPublicado ? ` (${dados.publicado.length})` : ''}
+                Grade oficial{dados && temPublicado ? ` (${dados.publicado.length})` : ''}
               </button>
             </div>
           )}
-          <button type="button" className="botao botao-secundario" onClick={baixarExcel} title="Baixa todas as turmas, no formato do quadro da escola">
-            <FiDownload size={16} /> Baixar Excel ({visao === 'rascunho' ? 'rascunhos' : 'grade oficial'})
-          </button>
+          <div className="quadro-rodape-grupo">
+            {turmaId && horariosVisiveis.length > 0 && (
+              <button type="button" className="botao botao-secundario" onClick={baixarExcelTurma} disabled={ocupado !== ''}>
+                <FiDownload size={16} /> {ocupado === 'excel-turma' ? 'Baixando...' : 'Baixar Excel (turma)'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="botao botao-secundario"
+              onClick={baixarExcelGeral}
+              disabled={ocupado !== '' || turmas.length === 0}
+              title="Baixa todas as turmas, no formato do quadro da escola"
+            >
+              <FiDownload size={16} /> {ocupado === 'excel-geral' ? 'Baixando...' : `Baixar Excel (todas · ${visao === 'rascunho' ? 'rascunhos' : 'grade oficial'})`}
+            </button>
+          </div>
         </div>
 
         {!turmaId ? (
